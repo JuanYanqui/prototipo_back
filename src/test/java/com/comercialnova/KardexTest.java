@@ -8,6 +8,7 @@ import com.comercialnova.dto.MovimientoResponse;
 import com.comercialnova.dto.ProductoRequest;
 import com.comercialnova.dto.ProductoResponse;
 import com.comercialnova.dto.VentaRequest;
+import com.comercialnova.exception.ConflictoEdicionException;
 import com.comercialnova.exception.StockInsuficienteException;
 import com.comercialnova.repository.ClienteRepository;
 import com.comercialnova.service.KardexService;
@@ -86,6 +87,35 @@ class KardexTest {
         assertThat(ultimo.getStockAnterior()).isEqualTo(2);
         assertThat(ultimo.getStockNuevo()).isEqualTo(10);
         assertThat(ultimo.getMotivo()).isEqualTo("Compra a proveedor");
+    }
+
+    @Test
+    @DisplayName("La salida manual resta stock, registra una SALIDA y no deja stock negativo")
+    void salidaManual() {
+        ProductoResponse p = crear("Kardex salida", 6, null);
+        kardexService.mover(p.getId(), "SALIDA", 4, "Producto danado", p.getVersion());
+
+        assertThat(productoService.obtener(p.getId()).getStock()).isEqualTo(2);
+        MovimientoResponse ultimo = kardexService.movimientos(p.getId()).get(0);
+        assertThat(ultimo.getTipo()).isEqualTo("SALIDA");
+        assertThat(ultimo.getStockAnterior()).isEqualTo(6);
+        assertThat(ultimo.getStockNuevo()).isEqualTo(2);
+
+        assertThatThrownBy(() -> kardexService.mover(p.getId(), "SALIDA", 5, null, null))
+                .isInstanceOf(StockInsuficienteException.class);
+        assertThat(productoService.obtener(p.getId()).getStock()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("Un movimiento con una version vieja se rechaza y pide refrescar")
+    void movimientoConVersionVieja() {
+        ProductoResponse p = crear("Kardex version", 10, null);
+        kardexService.mover(p.getId(), "ENTRADA", 1, null, p.getVersion());
+
+        assertThatThrownBy(() -> kardexService.mover(p.getId(), "SALIDA", 1, null, p.getVersion()))
+                .isInstanceOf(ConflictoEdicionException.class)
+                .hasMessageContaining("Refresque");
+        assertThat(productoService.obtener(p.getId()).getStock()).isEqualTo(11);
     }
 
     @Test

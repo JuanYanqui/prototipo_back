@@ -44,10 +44,11 @@ public class ProductoController {
         return productoService.actualizar(id, request);
     }
 
-    @PostMapping("/{id}/ingresos")
+    @PostMapping({"/{id}/ingresos", "/{id}/movimientos"})
     @ResponseStatus(HttpStatus.CREATED)
-    public MovimientoResponse ingresar(@PathVariable Long id, @Valid @RequestBody IngresoRequest request) {
-        return kardexService.ingresar(id, request.getCantidad(), request.getMotivo());
+    public MovimientoResponse mover(@PathVariable Long id, @Valid @RequestBody IngresoRequest request) {
+        return kardexService.mover(id, request.getTipo(), request.getCantidad(), request.getMotivo(),
+                request.getVersion());
     }
 
     @GetMapping("/{id}/movimientos")

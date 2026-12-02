@@ -3,7 +3,9 @@ package com.comercialnova.service;
 import com.comercialnova.auth.SesionActiva;
 import com.comercialnova.auth.SesionContexto;
 import com.comercialnova.dto.MovimientoResponse;
+import com.comercialnova.exception.ConflictoEdicionException;
 import com.comercialnova.exception.RecursoNoEncontradoException;
+import com.comercialnova.exception.StockInsuficienteException;
 import com.comercialnova.model.MovimientoInventario;
 import com.comercialnova.model.Producto;
 import com.comercialnova.model.TipoMovimiento;
@@ -37,19 +39,65 @@ public class KardexService {
 
     @Transactional
     public MovimientoResponse ingresar(Long productoId, int cantidad, String motivo) {
+        return mover(productoId, TipoMovimiento.ENTRADA.name(), cantidad, motivo, null);
+    }
+
+    @Transactional
+    public MovimientoResponse mover(Long productoId, String tipoTexto, int cantidad, String motivo, Long version) {
         if (cantidad <= 0) {
-            throw new IllegalArgumentException("La cantidad a ingresar debe ser mayor a cero");
+            throw new IllegalArgumentException("La cantidad debe ser mayor a cero");
         }
-        if (productoRepository.aumentarStock(productoId, cantidad) == 0) {
-            throw new RecursoNoEncontradoException("Producto", productoId);
+        TipoMovimiento tipo = tipoManual(tipoTexto);
+        Producto antes = buscar(productoId);
+        String nombre = antes.getNombre();
+        if (version != null && !version.equals(antes.getVersion())) {
+            throw conflicto(nombre, version, antes.getVersion());
         }
-        Producto producto = productoRepository.findById(productoId)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Producto", productoId));
-        String detalle = motivo == null || motivo.trim().isEmpty() ? "Ingreso de mercaderia" : motivo.trim();
+
+        int delta = tipo == TipoMovimiento.ENTRADA ? cantidad : -cantidad;
+        int filas = version == null
+                ? productoRepository.moverStock(productoId, delta)
+                : productoRepository.moverStockConVersion(productoId, delta, version);
+
+        Producto producto = buscar(productoId);
+        if (filas == 0) {
+            if (version != null && !version.equals(producto.getVersion())) {
+                throw conflicto(nombre, version, producto.getVersion());
+            }
+            throw new StockInsuficienteException(nombre, producto.getStock(), cantidad);
+        }
+
+        String detalle = motivo == null || motivo.trim().isEmpty()
+                ? (tipo == TipoMovimiento.ENTRADA ? "Ingreso de mercaderia" : "Salida de mercaderia")
+                : motivo.trim();
         MovimientoInventario movimiento = movimientoRepository.save(new MovimientoInventario(producto,
-                TipoMovimiento.ENTRADA, cantidad, producto.getStock() - cantidad, producto.getStock(),
-                detalle, responsable(null)));
+                tipo, cantidad, producto.getStock() - delta, producto.getStock(), detalle, responsable(null)));
         return MovimientoResponse.de(movimiento);
+    }
+
+    private static TipoMovimiento tipoManual(String tipoTexto) {
+        if (tipoTexto == null || tipoTexto.trim().isEmpty()) {
+            return TipoMovimiento.ENTRADA;
+        }
+        String valor = tipoTexto.trim().toUpperCase();
+        if (TipoMovimiento.ENTRADA.name().equals(valor)) {
+            return TipoMovimiento.ENTRADA;
+        }
+        if (TipoMovimiento.SALIDA.name().equals(valor)) {
+            return TipoMovimiento.SALIDA;
+        }
+        throw new IllegalArgumentException("El tipo de movimiento debe ser ENTRADA o SALIDA");
+    }
+
+    private static ConflictoEdicionException conflicto(String nombre, Long suVersion, Long versionActual) {
+        return new ConflictoEdicionException("El producto '" + nombre + "' ya fue modificado por otro usuario"
+                + " o por una venta (version que usted abrio: " + suVersion + ", version actual: " + versionActual
+                + "). Refresque la lista antes de registrar el movimiento.");
+    }
+
+    private Producto buscar(Long productoId) {
+        return productoRepository.findById(productoId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Producto", productoId));
     }
 
     @Transactional(readOnly = true)

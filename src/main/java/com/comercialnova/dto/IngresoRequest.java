@@ -11,6 +11,10 @@ public class IngresoRequest {
 
     private String motivo;
 
+    private String tipo;
+
+    private Long version;
+
     public IngresoRequest() { }
 
     public IngresoRequest(Integer cantidad, String motivo) {
@@ -22,4 +26,8 @@ public class IngresoRequest {
     public void setCantidad(Integer cantidad) { this.cantidad = cantidad; }
     public String getMotivo() { return motivo; }
     public void setMotivo(String motivo) { this.motivo = motivo; }
+    public String getTipo() { return tipo; }
+    public void setTipo(String tipo) { this.tipo = tipo; }
+    public Long getVersion() { return version; }
+    public void setVersion(Long version) { this.version = version; }
 }

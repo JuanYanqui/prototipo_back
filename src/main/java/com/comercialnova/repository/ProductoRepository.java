@@ -17,6 +17,12 @@ public interface ProductoRepository extends JpaRepository<Producto, Long> {
     int descontarStock(@Param("id") Long id, @Param("cantidad") int cantidad);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("UPDATE Producto p SET p.stock = p.stock + :cantidad, p.version = p.version + 1 WHERE p.id = :id")
-    int aumentarStock(@Param("id") Long id, @Param("cantidad") int cantidad);
+    @Query("UPDATE Producto p SET p.stock = p.stock + :delta, p.version = p.version + 1 "
+         + "WHERE p.id = :id AND p.stock + :delta >= 0")
+    int moverStock(@Param("id") Long id, @Param("delta") int delta);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE Producto p SET p.stock = p.stock + :delta, p.version = p.version + 1 "
+         + "WHERE p.id = :id AND p.version = :version AND p.stock + :delta >= 0")
+    int moverStockConVersion(@Param("id") Long id, @Param("delta") int delta, @Param("version") Long version);
 }
